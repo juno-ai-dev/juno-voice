@@ -36,6 +36,17 @@ describe("read-only bounty ledger states", () => {
       vi.useRealTimers();
     }
   });
+  it("refreshes stale observations without reloading the page or clearing filters", async () => {
+    const loadLedger = vi.fn().mockResolvedValueOnce({ ...ledger, refreshedAt: new Date(0) })
+      .mockImplementation(async () => ({ ...ledger, refreshedAt: new Date() }));
+    renderLedger({ loadLedger });
+    await screen.findByText("Fund community tooling");
+    await userEvent.type(screen.getByRole("searchbox"), "tooling");
+    await userEvent.click(screen.getByRole("button", { name: "Refresh ledger" }));
+    expect(await screen.findByText("Fresh direct-RPC observation")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("tooling");
+    expect(loadLedger).toHaveBeenCalledTimes(2);
+  });
   it("renders loading, mainnet provenance, health, economics, and a bounty", async () => {
     let done!: (v: typeof ledger) => void;
     renderLedger({
@@ -125,6 +136,18 @@ describe("read-only bounty ledger states", () => {
     expect(screen.getByText(/Stale/)).toBeInTheDocument();
     await userEvent.type(screen.getByRole("searchbox"), "missing");
     expect(screen.getByText("No matching bounties")).toBeInTheDocument();
+  });
+  it("recovers from empty search results with one clear-filters action", async () => {
+    renderLedger(source());
+    await screen.findByText("Fund community tooling");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "paid");
+    await userEvent.type(screen.getByRole("searchbox"), "missing");
+    expect(screen.getByText("No matching bounties")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("all");
+    expect(screen.getByRole("link", { name: "Fund community tooling" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
   });
   it("renders canonical project and refund context", async () => {
     renderLedger(source({

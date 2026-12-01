@@ -113,7 +113,8 @@ export function Ledger({
         title="Public bounty ledger"
         titleId="page-title"
         lede="Authoritative bounty state queried directly from the verified Juno Voice contract. Read-only access is always available; wallet actions use an exact pre-sign review when transaction support is present."
-        actions={<Link className="button" to="create">Create a bounty</Link>}
+        actions={<><button className="button secondary" type="button" onClick={retry}>Refresh ledger</button>
+          <Link className="button" to="create">Create a bounty</Link></>}
         stats={[
           { label: "Bounties", value: String(d.bounties.length) },
           { label: "New activity", value: d.pause.paused ? "Paused" : "Open" },
@@ -165,6 +166,8 @@ export function Ledger({
                 placeholder="Title, summary, creator…"
               />
             </label>
+            {(status !== "all" || search !== "") && <button className="button secondary" type="button"
+              onClick={() => { setStatus("all"); setSearch(""); }}>Clear filters</button>}
           </div>
         </div>
         <div className="ledger">

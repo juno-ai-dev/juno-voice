@@ -26,6 +26,15 @@ describe("Modal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
   });
+  it("cancels only the top review, never the underlying draft", () => {
+    const closeDraft = vi.fn(), closeReview = vi.fn();
+    render(<Modal titleId="modal-title" onClose={closeDraft}>{body}
+      <Modal titleId="review-title" onClose={closeReview}><h2 id="review-title">Review draft</h2></Modal>
+    </Modal>);
+    fireEvent(screen.getByRole("dialog", { name: "Review draft" }), new Event("cancel", { cancelable: true }));
+    expect(closeReview).toHaveBeenCalledTimes(1);
+    expect(closeDraft).not.toHaveBeenCalled();
+  });
   it("restores focus to the opener on unmount", () => {
     const opener = document.createElement("button");
     document.body.append(opener);

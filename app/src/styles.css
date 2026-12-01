@@ -254,6 +254,7 @@ footer {
 .topbar nav { display: flex; gap: 4px; }
 .topbar nav button, .topbar nav a { min-height: 36px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #d7bda1; cursor: pointer; text-decoration: none; }
 .topbar nav .nav-active { color: #ffebd2; border-color: #ff9a9b; }
+.button:disabled { cursor: not-allowed; opacity: 0.55; }
 .button.secondary { background: transparent; color: #ff9a9b; }
 .registry-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
 .project-list { border: 1px solid #6f3e40; background: #160608; }

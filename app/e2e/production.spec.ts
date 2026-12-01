@@ -174,6 +174,79 @@ async function mockMainnet(page: Page, options: { failures?: number; chain?: str
   return { requests: () => requests };
 }
 
+test("public journeys and action dialogs remain usable on desktop and mobile", async ({ page }, testInfo) => {
+  const expectNoBrowserErrors = captureBrowserErrors(page);
+  await mockMainnet(page);
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [route, heading] of [
+      ["", /Fund useful work/],
+      ["bounties", "Public bounty ledger"],
+      ["bounties/create", "Create a bounty"],
+      ["gauge", "Weighted allocation"],
+      ["gauge/vote", "Weighted allocation"],
+      ["projects", "Eligible projects"],
+      ["projects/manage", "Eligible projects"],
+      ["faq", /Questions, answered plainly/],
+    ] as const) {
+      await page.goto(`${projectPath}${route}`);
+      await expect(page.getByRole("heading", { name: heading, exact: true }).first()).toBeAttached();
+      await expectNoHorizontalOverflow(page);
+      await page.screenshot({ path: testInfo.outputPath(`${width}-${route.replaceAll("/", "-") || "home"}.png`), fullPage: !route.includes("/") });
+      if (route.includes("/")) {
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toBeVisible();
+        expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+        await dialog.locator("input, button, summary").last().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: testInfo.outputPath(`${width}-${route.replaceAll("/", "-")}-end.png`) });
+        await page.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+      }
+    }
+  }
+  expectNoBrowserErrors();
+});
+
+test("wallet prerequisites are visible before entering action details", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockMainnet(page);
+  for (const route of ["bounties/create", "projects/manage", "gauge/vote"]) {
+    await page.goto(`${projectPath}${route}`);
+    const dialog = page.getByRole("dialog");
+    const notice = dialog.getByText(/(?:Wallet actions|transaction support) (?:are |is )?unavailable/);
+    await expect(notice).toBeInViewport();
+    await expect(notice).toContainText(/Keplr or Leap.*reload/);
+    if (route === "bounties/create") {
+      const submit = dialog.getByRole("button", { name: "Connect wallet and review bounty" });
+      await expect(submit).toBeDisabled();
+      await expect(submit).toHaveCSS("cursor", "not-allowed");
+    }
+  }
+});
+
+test("project action choices explain their consequences without connecting a wallet", async ({ page }) => {
+  const expectNoBrowserErrors = captureBrowserErrors(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockMainnet(page);
+  await page.goto(`${projectPath}projects/manage`);
+  const dialog = page.getByRole("dialog");
+  for (const [action, guidance] of [
+    ["register_project", "Apply to the registry"],
+    ["update_pending_metadata", "Update an application"],
+    ["propose_payout_address", "Start a payout-address change"],
+    ["cancel_payout_address_change", "Cancel a payout-address change"],
+    ["accept_payout_address", "Accept a payout-address change"],
+    ["retire", "Retire a project"],
+    ["claim_registration_bond", "Claim an eligible bond"],
+  ]) {
+    await dialog.getByLabel("Project action", { exact: true }).selectOption(action);
+    await expect(dialog.getByRole("note")).toContainText(guidance);
+    await expect(dialog.getByRole("button", { name: "Review project action" })).toHaveCount(0);
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
+  expectNoBrowserErrors();
+});
+
 test("configured juno-1 artifact proves provenance and renders accepted-v2 empty state", async ({ page }) => {
   await mockMainnet(page);
   await gotoDeployableArtifact(page);
@@ -196,6 +269,12 @@ test("freshness changes to stale in an open browser", async ({ page }) => {
   await expect(page.getByText("Fresh direct-RPC observation")).toBeVisible();
   await page.clock.fastForward(60_002);
   await expect(page.getByText("Stale · retry recommended")).toBeVisible();
+  await page.getByRole("searchbox").fill("my search");
+  await page.getByRole("button", { name: "Refresh ledger" }).click();
+  await expect(page.getByText("Fresh direct-RPC observation")).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveValue("my search");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByRole("searchbox")).toHaveValue("");
 });
 
 test("RPC errors are explicit and retry recovers", async ({ page }) => {

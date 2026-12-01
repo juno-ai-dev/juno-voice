@@ -34,7 +34,13 @@ export function Modal({ titleId, onClose, variant = "dialog", closeDisabled = fa
       className={`modal modal-${variant}`}
       aria-modal="true"
       aria-labelledby={titleId}
-      onCancel={(event) => { event.preventDefault(); if (!closeDisabled) onClose(); }}
+      onCancel={(event) => {
+        // React propagates cancel through nested dialogs. Escape in a review
+        // must not also close the underlying form and destroy its draft.
+        event.preventDefault();
+        event.stopPropagation();
+        if (!closeDisabled) onClose();
+      }}
       onClick={(event) => { if (event.target === dialogRef.current && !closeDisabled) onClose(); }}
     >
       <div className="modal-frame" ref={frameRef} tabIndex={-1}>

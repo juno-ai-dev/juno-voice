@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toBech32 } from "@cosmjs/encoding";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +24,26 @@ describe("bounty action UI", () => {
     expect(screen.queryByText(/Eligibility uses canonical chain time/)).not.toBeInTheDocument();
     expect(screen.getByText(/Browsing does not require a wallet/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Connect wallet and review bounty/ })).toBeInTheDocument();
+  });
+  it("announces pending preparation, blocks duplicate requests, and keeps input after rejection", async () => {
+    let rejectConnection!: (error: Error) => void;
+    const port = access();
+    vi.mocked(port.connect).mockImplementationOnce(() => new Promise((_, reject) => { rejectConnection = reject; }));
+    render(<BountyActions bountyContract={config.contract} canonical={canonical} stale={false} access={port} bounty={bounty} />);
+    await userEvent.type(screen.getByLabelText("Contribution ($JUNO)"), "1.25");
+    const button = screen.getByRole("button", { name: /review contribution/ });
+    await userEvent.click(button);
+    expect(button).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent(/Preparing.*wallet.*Nothing has been signed/i);
+    await userEvent.click(button);
+    expect(port.connect).toHaveBeenCalledTimes(1);
+    await act(async () => rejectConnection(new Error("Connection declined. Try again when ready.")));
+    expect(button).toBeEnabled();
+    expect(screen.getByLabelText("Contribution ($JUNO)")).toHaveValue("1.25");
+    expect(screen.getByRole("status")).toHaveTextContent("Connection declined");
+    await userEvent.click(button);
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Exact transaction review");
+    expect(port.submit).not.toHaveBeenCalled();
   });
   it("constructs exact create message/funds from accessible controls and discloses review", async () => {
     const port = access(); render(<BountyActions bountyContract={config.contract} canonical={canonical} stale={false} access={port} />);

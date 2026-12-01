@@ -33,16 +33,21 @@ export function BountyActions({ canonical, access, stale, bountyContract, bounty
 }) {
   const [review, setReview] = useState<ReviewState>(null);
   const [message, setMessage] = useState("");
+  const [preparing, setPreparing] = useState(false);
+  const preparationInFlight = useRef(false);
   const [receipt, setReceipt] = useState<{ hash: string; url: string; confirmed: boolean } | null>(null);
   const preparedExpectation = useRef<{ sender: string; action: string } | null>(null);
   const contractScope = { chainId: DEFAULT_CHAIN_ID, contract: bountyContract };
   const [storedSubmission, setStoredSubmission] = useState<StoredBountySubmission | null>(() => loadLatestBountySubmission(contractScope));
   const submissionLocked = storedSubmission !== null;
   const act = async (make: (sender: string) => TransactionIntent) => {
+    if (preparationInFlight.current || review) return;
     setMessage("");
     if (submissionLocked) return setMessage("This action is locked because an earlier submission is not canonically confirmed.");
     if (!access) return setMessage("Wallet transaction support is unavailable; the public ledger remains fully readable.");
     if (stale) return setMessage("Canonical state is stale. Refresh the ledger before preparing a transaction.");
+    preparationInFlight.current = true;
+    setPreparing(true);
     try {
       // Re-read the extension account for every new review. The transaction
       // flow performs another identity check immediately before signing.
@@ -53,6 +58,7 @@ export function BountyActions({ canonical, access, stale, bountyContract, bounty
       preparedExpectation.current = { sender, action: action[0] };
       setReview({ review: prepared, submitting: false });
     } catch (error) { setMessage(error instanceof Error ? error.message : "Transaction preparation failed."); }
+    finally { preparationInFlight.current = false; setPreparing(false); }
   };
   const submit = async () => {
     if (!access || !review) return;
@@ -102,14 +108,15 @@ export function BountyActions({ canonical, access, stale, bountyContract, bounty
       <div><p className="eyebrow">CREATE BOUNTY</p><p>Define the outcome and fund the first contribution. Complete the essentials first; optional metadata stays out of the way until you need it.</p></div>
     </div>}
     <p className="eyebrow">OPTIONAL WALLET ACTION · READ BEFORE SIGNING</p>
+    {!access && <p className="notice">Wallet actions are unavailable in this environment. Use a browser with Keplr or Leap enabled, then reload this page. Browsing does not require a wallet; you can explore this form without signing.</p>}
     {bounty ? <>{bounty.status === "open" && BigInt(canonical.chainTimeNanos) < BigInt(bounty.expires_at) &&
-      <ContributeForm bounty={bounty} disabled={submissionLocked} onPrepare={(value) => act((sender) =>
+      <ContributeForm bounty={bounty} disabled={!access || submissionLocked || preparing || Boolean(review)} onPrepare={(value) => act((sender) =>
         contributeIntent(bounty, value, sender, contributions.map((item) => item.contributor), canonical, bountyContract))} />}
-      {settlement && <SettlementControls state={settlement} bountyContract={bountyContract} disabled={submissionLocked} onPrepare={(make) => act(make)} publisher={publisher} />}</> :
-      <CreateForm canonical={canonical} disabled={submissionLocked} onPrepare={(input) => act(() => createBountyIntent(input, canonical, bountyContract))} publisher={publisher} />}
+      {settlement && <SettlementControls state={settlement} bountyContract={bountyContract} disabled={!access || submissionLocked || preparing || Boolean(review)} onPrepare={(make) => act(make)} publisher={publisher} />}</> :
+      <CreateForm canonical={canonical} disabled={!access || submissionLocked || preparing || Boolean(review)} onPrepare={(input) => act(() => createBountyIntent(input, canonical, bountyContract))} publisher={publisher} />}
     {bounty && <p className="chain-time">Deadlines are checked against Juno network time.</p>}
-    {!access && <p>Wallet actions are unavailable in this environment. Browsing does not require a wallet.</p>}
-    {(message || restoredNotice) && <p role="status" className="notice">{message || restoredNotice}</p>}
+
+    {(preparing || message || restoredNotice) && <p role="status" className="notice">{preparing ? "Preparing your review. Check your wallet for a connection request. Nothing has been signed." : message || restoredNotice}</p>}
     {(receipt || (persistedEvidence?.txHash && persistedEvidence.explorerUrl ? { hash: persistedEvidence.txHash, url: persistedEvidence.explorerUrl, confirmed: false } : null)) && <p><a href={(receipt ?? { hash: persistedEvidence!.txHash!, url: persistedEvidence!.explorerUrl!, confirmed: false }).url} target="_blank" rel="noopener noreferrer">
       View {(receipt ?? { hash: persistedEvidence!.txHash!, url: persistedEvidence!.explorerUrl!, confirmed: false }).confirmed ? "confirmed transaction" : "transaction evidence"} {(receipt ?? { hash: persistedEvidence!.txHash!, url: persistedEvidence!.explorerUrl!, confirmed: false }).hash}
     </a></p>}
